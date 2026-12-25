@@ -1,0 +1,27 @@
+{
+  "name": "slop",
+  "module": "src/index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "typecheck": "bun check",
+    "format": "oxfmt src/",
+    "lint": "oxlint src/",
+    "lint:fix": "oxlint --write src/"
+  },
+  "dependencies": {
+    "@earendil-works/pi-ai": "^1.9.1"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "^1.9.1",
+    "@types/bun": "latest",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "trustedDependencies": [
+    "protobufjs"
+  ]
+}
