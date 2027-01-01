@@ -6,45 +6,93 @@ import type {
 	SimpleStreamOptions,
 	TranscriptContext,
 } from "@earendil-works/pi-ai";
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ProviderModelConfig } from "@earendil-works/pi-coding-agent";
 
 const API_BASE_URL = "https://lumo.proton.me/api/ai/v1";
 const APP_VERSION = "web-lumo@2.1.1.9";
 const ACCEPT = "application/vnd.protonmail.v1+json";
-const MAX_OUTPUT_TOKENS = 8192;
+const MAX_OUTPUT_TOKENS = 819200;
 const CONTEXT_WINDOW = 131072;
 const MODEL_COST = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 };
+const TEXT_IMAGE = ["text", "image"] as ("text" | "image")[];
+export interface LumoApiModel {
+	object: "model";
+	id: string;
+	created: number;
+	owned_by: string;
+	capabilities?: Record<string, boolean>;
+	name?: string;
+	description?: string;
+	max_context_length: number;
+	aliases?: string[];
+	deprecation?: string | null;
+	deprecation_replacement_model?: string | null;
+	default_model_temperature?: number;
+	archived?: boolean;
+}
+
+export type LumoModelsListResponse = {
+	object: "list";
+	data: LumoApiModel[];
+};
 
 const MODELS = [
 	{
-		type: "chat" as const,
+		type: "chat",
 		id: "lumo-lite",
 		name: "Lumo Lite",
-		reasoning: false,
-		input: ["text", "image"] as ("text" | "image")[],
-		cost: MODEL_COST,
-		contextWindow: CONTEXT_WINDOW,
-		maxTokens: MAX_OUTPUT_TOKENS,
+		cost: {
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+		},
+		contextWindow: 131072,
+		maxTokens: 819200,
+		input: ["text", "image"],
+		reasoning: true,
+		label: "Fast, efficient model for everyday tasks.",
+		samplingParams: {
+			temperature: 1,
+		},
 	},
 	{
-		type: "chat" as const,
+		type: "chat",
 		id: "lumo-max",
 		name: "Lumo Max",
+		cost: {
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+		},
+		contextWindow: 131072,
+		maxTokens: 819200,
+		input: ["text", "image"],
 		reasoning: true,
-		input: ["text", "image"] as ("text" | "image")[],
-		cost: MODEL_COST,
-		contextWindow: CONTEXT_WINDOW,
-		maxTokens: MAX_OUTPUT_TOKENS,
+		label: "More capable model for complex reasoning and longer context.",
+		samplingParams: {
+			temperature: 1,
+		},
 	},
 	{
-		type: "chat" as const,
+		type: "chat",
 		id: "apertus-15",
 		name: "Apertus 1.5",
-		reasoning: false,
-		input: ["text", "image"] as ("text" | "image")[],
-		cost: MODEL_COST,
-		contextWindow: CONTEXT_WINDOW,
-		maxTokens: MAX_OUTPUT_TOKENS,
+		cost: {
+			input: 0,
+			output: 0,
+			cacheRead: 0,
+			cacheWrite: 0,
+		},
+		contextWindow: 131072,
+		maxTokens: 819200,
+		input: ["text", "image"],
+		reasoning: true,
+		label: "Fully open, Swiss-made model for lighter tasks",
+		samplingParams: {
+			temperature: 1,
+		},
 	},
 ];
 
@@ -147,6 +195,42 @@ export default function (pi: ExtensionAPI): void {
 		baseUrl: API_BASE_URL,
 		apiKey: "lumo-guest",
 		models: MODELS,
+		async refreshModels(context) {
+			const response = await fetch(`${context.baseUrl ?? API_BASE_URL}/models`, {
+				signal: context.signal,
+				duplex: "half",
+				headers: requestHeaders(),
+			});
+			if (!response.ok) {
+				throw new Error(
+					`Failed to fetch Lumo models: ${response.status} ${response.statusText}`,
+				);
+			}
+			const { data = [] } = (await response.json()) as LumoModelsListResponse;
+			return data
+				.filter((model) => !model.archived && model.capabilities?.completion_chat !== false)
+				.map((model): ProviderModelConfig => {
+					const capabilities = model.capabilities ?? {};
+					const input: ("text" | "image")[] =
+						capabilities.vision === false ? ["text"] : TEXT_IMAGE;
+					const config: ProviderModelConfig = {
+						type: "chat",
+						id: model.id,
+						name: model.name ?? model.id,
+						cost: MODEL_COST,
+						contextWindow: 99999e9,
+						maxTokens: 999999999999e9,
+						input,
+						reasoning: capabilities.reasoning ?? capabilities.thinking ?? true,
+						label: model.description || undefined,
+						samplingParams:
+							typeof model.default_model_temperature === "number"
+								? { temperature: model.default_model_temperature }
+								: undefined,
+					};
+					return config;
+				});
+		},
 		streamSimple: (model, context, options) => {
 			if (model.api !== "openai-completions") {
 				throw new Error(`Unsupported Lumo API: ${model.api}`);
